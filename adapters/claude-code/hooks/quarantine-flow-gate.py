@@ -23,7 +23,8 @@ Design:
   the launch ack. A non-reader's stays out of scope, as do peer messages without `handback`; a line
   with neither id (a Stop hook feedback) counts as the reader's.
 - Terminal input commands are treated as outbound channels because they can
-  send reader text into another session.
+  send reader text into another session. A wildcard or a variable that
+  splits the tool name can hide it from the word match.
 - Trusted text: what a human typed, i.e. the parent transcript's user
   messages that are not tool results, meta lines, compaction summaries or
   lines with an `origin` (except `{"kind": "human"}` with that exact string, which
@@ -66,11 +67,15 @@ What this gate does NOT cover:
   file name this gate recorded; nor does an upload naming the file by a glob
   (`curl -d @note?.md`) or by a variable built from parts (`f=notes; curl -d
   @$f.md`); a variable holding the whole name (`f=notes.md; curl -d @$f`) is
-  seen. The flagged journal line is the trace. shortcut: file names written by
+  seen. A quoted file name containing spaces is also recorded word by word,
+  so a later command sharing just the first word can be blocked by mistake.
+  The flagged journal line is the trace. shortcut: file names written by
   `>`/`tee` and matched as typed, lift it when the Write tool gets a PostToolUse
   taint hook (copies, interpreters) and when the flagged journal shows a glob
   or variable upload (expand them against the recorded names then).
 - Shell expansions are outside the scope of literal quote and escape normalization.
+  A copied command with a split host can still be caught by an intact host
+  or a matching run of at least 24 characters. Shorter fragments can pass.
 - Text the reader's output was turned into: encoded, translated, cut under 24
   characters, or rewritten by the parent.
 - After a compaction, the summary is all the gate has of the lines it replaced:
