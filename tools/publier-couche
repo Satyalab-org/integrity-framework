@@ -95,7 +95,7 @@ LAYERS = {
     },
     "sentinel": {
         "title": "Sentinel",
-        "what": "Proves that every wired gate is alive (journal coverage, probes) and reports the dead ones.",
+        "what": "Looks for recent traces of each wired gate in its journal and reports the ones with none; with no journal, the result is undetermined.",
         "doc": "docs/sentinel.md",
         # its suite proves parity with recall's existence check, so it reads core/recall/recall.py
         "files": ["core/sentinel", "core/recall/recall.py"],
@@ -269,7 +269,7 @@ LAYERS["vault"] = {
 # layer 20, Restore (brief 140)
 LAYERS["restore"] = {
     "title": "Restore",
-    "what": "Nightly borg backup to a repository you choose (systemd user units written, never enabled) and a "
+    "what": "A borg backup to a repository you configure (nothing runs nightly until you enable the timer) and a "
             "test that restores the latest archive into a throwaway directory and compares it with the source.",
     "doc": "docs/restore.md",
     "files": ["adapters/claude-code/restore/restore.py"],
