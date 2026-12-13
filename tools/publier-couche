@@ -400,8 +400,8 @@ README = """# integrity-{slug}
 
 **{title}**: {what}
 
-Part of the Integrity Framework by Kyrion (https://kyrion.ca).
-Full framework and documentation: https://github.com/kyrion-lab/integrity-framework{docline}
+Part of the Cerbère Integrity Framework (https://cerbere.co).
+Full framework and documentation: https://github.com/cerbere-co/integrity-framework{docline}
 
 ## Install (Claude Code)
 
@@ -941,7 +941,7 @@ def main(argv):
     files = sorted(os.path.relpath(p, out) for b, ds, fs in os.walk(out) if ".git" not in b.split(os.sep)
                    for p in (os.path.join(b, f) for f in fs) if "__pycache__" not in p)
     with open(os.path.join(out, "MANIFEST"), "w", encoding="utf-8") as f:
-        f.write("layer: %s\nsource: kyrion-lab/integrity-framework\nsource_sha: %s%s\n"
+        f.write("layer: %s\nsource: cerbere-co/integrity-framework\nsource_sha: %s%s\n"
                 % (slug, sha, " (dirty working tree)" if dirty else ""))
         f.write("sockets: %s\n\n" % (", ".join(sockets) or "none"))
         for rel in files:
