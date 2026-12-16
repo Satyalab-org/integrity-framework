@@ -38,4 +38,4 @@ claims done, and never claims done on an untreated `DEFAUTS`.
 
 Tests: `python3 -m unittest tests/test_judge.py` (a fake codex, no network).
 
-Part of the Cerbère Integrity Framework (https://cerbere.co).
+Part of the Satyalab Integrity Framework (https://satyalab.org).
