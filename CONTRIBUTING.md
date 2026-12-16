@@ -30,11 +30,7 @@ The matrix is the interesting part: four combinations, one install step
 (`pip install pytest`), no service container, no key, no network. If your change
 needs anything more than that to be tested, the change is wrong, not the CI.
 
-Current state of the suites, for reference:
-
-```
-1093 passed, 520 subtests passed in 352.44s
-```
+Run `python -m pytest tests/ --collect-only -q` to verify the count of 1097 tests.
 
 ---
 

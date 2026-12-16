@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/Satyalab-org/integrity-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/Satyalab-org/integrity-framework/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-1093%20tests-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-1097%20tests-brightgreen.svg)](tests/)
 [![Dependencies](https://img.shields.io/badge/dependencies-stdlib%20%2B%20some%20tools-informational.svg)](#dependencies)
 
 [satyalab.org](https://satyalab.org) · [Quickstart](docs/quickstart.md) · [Install the layers](docs/install-layers.md) · [Install by hand on Claude Code](docs/install-claude-code.md) ·
@@ -328,7 +328,7 @@ kind.
 ```bash
 git clone https://github.com/Satyalab-org/integrity-framework.git
 cd integrity-framework
-python3 -m pytest tests/ -q         # 1093 tests (needs pytest, borg, age, ssh-keygen), no outbound network, no install
+python3 -m pytest tests/ -q         # 1097 tests (needs pytest, borg, age, ssh-keygen), no outbound network, no install
 bash install.sh --all               # then the layers, into ~/.claude
 ```
 

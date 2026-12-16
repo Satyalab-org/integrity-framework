@@ -40,9 +40,7 @@ cd /tmp/integrity-framework-quickstart/integrity-framework
 ../.venv/bin/python -m pytest tests/ -q
 ```
 
-```
-1093 passed, 520 subtests passed in 352.44s
-```
+Run `python -m pytest tests/ --collect-only -q` to verify the count of 1097 tests.
 
 The suites themselves make zero network call and use no API key: every LLM judge
 in the harness has a fake-verdict variable the tests set instead. That is

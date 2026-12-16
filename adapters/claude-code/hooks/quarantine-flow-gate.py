@@ -15,13 +15,13 @@ Design:
   reader (case and surrounding spaces ignored); the report of a reader run in
   the background, which comes back as a user line typed by no one (an `origin`
   key other than `{"kind": "human"}`, e.g. `task-notification`; its `<tool-use-id>` says whose report it is,
-  and a line without one counts as the reader's); and any compaction summary,
+  and Stop hook feedback without an id is ignored); and any compaction summary,
   which stands in for the lines it replaced, the reader's included.
   Also the reader's: a sub-agent hand-back (an isMeta `peer` line with `handback`, read BEFORE the
   isMeta skip) whose `senderTaskId` is the agentId of a reader call or is unknown; and a notification
   with no `<tool-use-id>` but a `<task-id>` (header only) joined the same way to the agentId printed in
-  the launch ack. A non-reader's stays out of scope, as do peer messages without `handback`; a line
-  with neither id (a Stop hook feedback) counts as the reader's.
+  the launch ack. A non-reader's stays out of scope, as do peer messages without `handback`.
+  Unmatched notifications are neither reader nor human text.
 - Terminal input commands are treated as outbound channels because they can
   send reader text into another session. A wildcard or a variable that
   splits the tool name can hide it from the word match.
@@ -47,9 +47,7 @@ Design:
   grep or a note is the ordinary case, not a leak).
 - Sub-agent calls (`agent_id` present) pass: the reader's Bash is refused by
   quarantine-reader-gate.py, other sub-agents are out of this gate's scope.
-- Unknown id (fail-closed): a background report whose `<tool-use-id>` names no
-  tool call left in the transcript (the call went in a compaction) counts as the
-  reader's; the journal line says `unknown-id`.
+- Only a known reader call identifies a background notification as the reader's.
 - Two steps, closed for the shell: a local command that carries tainted text and
   writes it to a file by redirect or `tee` records that file name, per session,
   in the state dir; a later network-bound command naming that file is REFUSED
@@ -57,8 +55,8 @@ Design:
   nothing of the reader. A local command naming a recorded file and writing by
   redirect or `tee` records its target too (`cat notes.md > b.md`).
 - A malformed entry is REFUSED (fail-closed, unlike most gates here): payload
-  that is not a JSON object, a Bash call without a string command or without
-  a session id, or no readable transcript (the gate cannot tell what the reader said).
+  that is not a JSON object, or a Bash call without a string command. Without a session id
+  or readable transcript, flag local commands and refuse outbound commands.
 
 What this gate does NOT cover:
 - A leak in two steps by any other road than a shell redirect or `tee`: a Write
@@ -90,11 +88,12 @@ WORKAROUND to hand the agent: ask the human. A host or text the human types in
 the conversation is trusted from then on.
 
 Environment:
-- QUARANTINE_READER  the reader's agent name (default: researcher)
-No disarm variable: to retire the gate, unwire it from the settings.
+- QUARANTINE_READER  override both default names (researcher and chercheur)
+- QUARANTINE_FLOW_MODE=observe  log the same verdicts but always exit 0.
 
 Exit codes: 0 pass or flagged, 2 BLOCK.
 """
+import ipaddress
 import json
 import os
 import re
@@ -106,7 +105,6 @@ except Exception:
     pass
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "core", "common"))
-from _transcript import load_transcript
 try:
     from _hook import gate_stat, STATE_DIR
 except Exception:
@@ -117,7 +115,12 @@ except Exception:
 
 HOOK = "quarantine-flow"
 RUN = 24
-READER = (os.environ.get("QUARANTINE_READER") or "").strip().casefold() or "researcher"
+READER = os.environ.get("QUARANTINE_READER", "").strip().casefold()
+READERS = {READER} if READER else {"researcher", "chercheur"}
+OBSERVE = os.environ.get("QUARANTINE_FLOW_MODE") == "observe"
+# Bound candidates before validating and normalizing them with ipaddress.
+IP_LITERAL = re.compile(
+    r"(?<![\w.])(?:[0-9a-f]{0,4}:[0-9a-f:]{0,35}:[0-9a-f:.]{0,39}|(?:[0-9]{1,3}\.){3}[0-9]{1,3})(?!\w)", re.I)
 URL_HOST = re.compile(r"[a-z][a-z0-9+.-]{0,15}://(?:[^\s/@'\"]*@)?\[?([^\s/:'\"?#\[\]]+)", re.I)
 TOOL_USE_ID = re.compile(r"<tool-use-id>\s*([^<\s]+)\s*</tool-use-id>")
 BARE_HOST = re.compile(r"(?<![\w-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(?![\w-])", re.I)
@@ -147,7 +150,13 @@ def fold(text: str) -> str:
 
 def hosts(text: str) -> set:
     found = {m.group(1) for m in URL_HOST.finditer(text)} | {m.group(1) for m in BARE_HOST.finditer(text)}
-    return {h.casefold().strip(".") for h in found if "." in h}
+    result = {h.casefold().strip(".") for h in found if "." in h}
+    for match in IP_LITERAL.finditer(text):
+        try:
+            result.add(str(ipaddress.ip_address(match.group().rstrip("."))))
+        except ValueError:
+            continue
+    return result
 
 
 def block_text(content) -> str:
@@ -179,7 +188,7 @@ def split_transcript(events):
             if b.get("type") == "tool_use" and b.get("name") in ("Agent", "Task"):
                 agent_calls.add(b.get("id"))
                 kind = (b.get("input") or {}).get("subagent_type") if isinstance(b.get("input"), dict) else None
-                if isinstance(kind, str) and kind.strip().casefold() == READER:
+                if isinstance(kind, str) and kind.strip().casefold() in READERS:
                     reader_ids.add(b.get("id"))
             elif b.get("type") == "tool_result":
                 results[b.get("tool_use_id")] = block_text(b.get("content"))
@@ -193,7 +202,7 @@ def split_transcript(events):
             sid = origin.get("senderTaskId")
             body = origin.get("body")   # an empty `content` must not empty the report: read both
             text = "\n".join(t for t in (block_text(content), body if isinstance(body, str) else "") if t)
-            notes.append(("agent", sid if isinstance(sid, str) and sid else None, text))
+            notes.append(("handback", sid if isinstance(sid, str) and sid else None, text))
         elif ev.get("isMeta"):
             continue
         elif origin is not None and not (isinstance(origin, dict) and origin.get("kind") == "human"):
@@ -204,7 +213,7 @@ def split_transcript(events):
                 notes.append(("tool", m.group(1), text))
             elif t:
                 notes.append(("agent", t.group(1), text))
-            else:
+            elif not (isinstance(origin, dict) and origin.get("kind") == "task-notification"):
                 notes.append((None, None, text))
         else:
             if isinstance(content, str):
@@ -221,13 +230,13 @@ def split_transcript(events):
     unknown = False
     for how, i, text in notes:
         if how == "tool":
-            bad = i in reader_ids or i not in known_ids
+            bad = i in reader_ids
             unknown = unknown or i not in known_ids
-        elif how == "agent":   # a reader's, or unknown (fail-closed); a non-reader's stays out of scope
+        elif how in ("agent", "handback"):
             calls = agent_calls_of.get(i)
-            bad = not calls or bool(calls & reader_ids)
+            bad = bool(calls & reader_ids) if calls else how == "handback"
             unknown = unknown or not calls
-        else:                  # no id at all (a Stop hook feedback, say): the reader's
+        else:  # other non-human origins
             bad = True
         if bad:
             untrusted.append(text)
@@ -290,14 +299,23 @@ def remember_files(command: str, session: str):
 
 
 def block(why: str, what: str):
-    """Exit 2. `what` is our own text, never a piece of the payload."""
+    """Exit 2 unless observing. `what` is our own text, never a piece of the payload."""
     gate_stat(HOOK, "block", why=why)
+    if OBSERVE:
+        sys.exit(0)
     try:
         sys.stderr.write(
             f"BLOCKED (quarantine-flow gate): {what}. Ask the human to type the "
             "host or text in the conversation if it must go out.\n")
     finally:
         sys.exit(2)
+
+
+def missing_context(why: str, net: bool):
+    if net:
+        block(why, "this command can reach the network and the session or transcript is unavailable")
+    gate_stat(HOOK, "flag", why=why)
+    sys.exit(0)
 
 
 def main():
@@ -317,18 +335,24 @@ def main():
     command = data.get("tool_input", {}).get("command") if isinstance(data.get("tool_input"), dict) else None
     if not isinstance(command, str):
         block("no-command", "a Bash call without a command string is refused")
+    both = (command, unquote(command))
+    net = any(NETWORK.search(c) for c in both)
     session = data.get("session_id")
     if not isinstance(session, str) or not session.strip():
-        block("no-session", "a Bash call without a session id is refused")
+        missing_context("no-session", net)
     path = data.get("transcript_path")
-    if not isinstance(path, str) or not os.path.isfile(path):
-        block("no-transcript", "a Bash call is refused when the gate cannot read the transcript")
-    reader, human, unknown = split_transcript(load_transcript(path, limit=0))
-    # No early exit on an empty reader: a compaction can drop it, the file memory outlives it.
-    both = (command, unquote(command))   # the host and the run are cut by quotes as easily as the tool name
+    try:
+        from _transcript import load_transcript
+        events = load_transcript(path, limit=0) if isinstance(path, str) else []
+        if not any(isinstance(event, dict) for event in events):
+            missing_context("no-transcript", net)
+        reader, human, unknown = split_transcript(events)
+    except Exception:
+        missing_context("no-transcript", net)
+    net = net or any(KEYSTROKE.search(c) for c in both)
+    # File memory outlives compaction, even if no reader remains.
     host = any(tainted_host(c, reader, human) for c in both)
     run = any(tainted_run(c, reader, human) for c in both)
-    net = any(NETWORK.search(c) or KEYSTROKE.search(c) for c in both)
     named = not (host or run) and (net or written_files(command)) and any(names_tainted_file(c, session) for c in both)
     if net and named:
         block("file", "this command can reach the network and names a file that earlier carried text "
